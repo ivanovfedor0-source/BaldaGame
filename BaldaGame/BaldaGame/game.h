@@ -36,6 +36,11 @@ void placeRussianLetter(int row, int col, unsigned char letter);
 int isCellEmpty(int row, int col);
 void clearSelection();
 unsigned char getRussianLetter(int key);
+/* Pure search. bestWord may be NULL; otherwise provide at least 30 bytes. */
+int findBestWordContainingCell(int row, int col, char* bestWord);
+/* Read-only position and history; additionalUsedWord is an optional simulated word. */
+int findBestWordOnBoard(const struct Cell position[BOARD_SIZE][BOARD_SIZE],
+    int row, int col, const char* additionalUsedWord, char* bestWord);
 int checkAndAddWordDirect(int row, int col, int player);
 void addPoints(int points, int player);
 void addWordToPlayer(int player, const char* word, int points);

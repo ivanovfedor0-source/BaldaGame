@@ -490,6 +490,28 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
 
 
 
+static int loadGameDictionary(void) {
+    char path[MAX_PATH];
+    DWORD length = GetModuleFileNameA(NULL, path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        printf("Cannot resolve executable path for the dictionary.\n");
+        return 0;
+    }
+
+    char* separator = strrchr(path, '\\');
+    if (separator == NULL) return 0;
+    const char filename[] = "data\\dictionary.txt";
+    size_t directoryLength = (size_t)(separator - path) + 1;
+    if (directoryLength + sizeof(filename) > sizeof(path)) {
+        printf("Dictionary path is too long.\n");
+        return 0;
+    }
+
+    memcpy(path + directoryLength, filename, sizeof(filename));
+    loadDictionary(path);
+    return dictionaryRoot(0) != 0;
+}
+
 int main() {
     SetConsoleCP(1251);
     SetConsoleOutputCP(1251);
@@ -521,7 +543,11 @@ int main() {
     initTitleFont();
     initMenuItemsFont();
 
-    loadDictionary("C:/BaldaCoursework/data/dictionary.txt");
+    if (!loadGameDictionary()) {
+        glfwDestroyWindow(window);
+        glfwTerminate();
+        return -1;
+    }
     initRecords();
     initMenu();
     initGame();

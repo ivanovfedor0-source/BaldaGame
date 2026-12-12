@@ -1,13 +1,19 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "game.h"
+#include "board_masks.h"
 #include "dictionary.h"
 #include <string.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <ctype.h>
 #include <GLFW/glfw3.h>
 #include "record.h"
 
 #define MAX_QUEUE 5000
+
+#if BOARD_SIZE * BOARD_SIZE > 32
+#error "The visited mask supports at most 32 board cells."
+#endif
 
 struct Cell board[BOARD_SIZE][BOARD_SIZE];
 int currentPlayer = 1;
@@ -33,8 +39,15 @@ typedef struct {
     int col;
     char word[30];
     int len;
-    int visited[BOARD_SIZE][BOARD_SIZE];
+    DictionaryNodeId forwardNode;
+    DictionaryNodeId reverseNode;
+    uint32_t visitedMask;
 } BFSState;
+
+/* Call only for validated coordinates. Each path owns its mask value. */
+static uint32_t cellBit(int row, int col) {
+    return UINT32_C(1) << (row * BOARD_SIZE + col);
+}
 
 static const unsigned char rusKeyMap[] = {
     /* A */ 0xD4,  // Ô
@@ -143,93 +156,96 @@ void reverseString(char* str) {
         str[len - 1 - i] = temp;
     }
 }
-int checkAndAddWordDirect(int row, int col, int player) {
-    int totalPoints = 0;
+/* The simulated word is excluded without changing the actual history. */
+static int isSearchWordAvailable(const char* word, const char* additionalUsedWord) {
+    return !isWordUsed(word) &&
+        (additionalUsedWord == NULL || strcmp(word, additionalUsedWord) != 0);
+}
+
+int findBestWordOnBoard(const struct Cell position[BOARD_SIZE][BOARD_SIZE],
+    int row, int col, const char* additionalUsedWord, char* bestWord) {
+    if (bestWord != NULL) bestWord[0] = '\0';
+    if (position == NULL || row < 0 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE ||
+        position[row][col].letter == 0) return 0;
+
+    const uint32_t targetMask = cellBit(row, col);
     int bestPoints = 0;
-    char bestWord[30] = "";
+    char foundWord[30] = "";
 
-    printf("\n=== Checking words containing cell (%d,%d) ===\n", row, col);
+    BoardCellMask starts = boardOccupiedMask(position);
+    while (starts != 0) {
+        int cell = boardTakeFirstCell(&starts);
+        int startRow = cell / BOARD_SIZE;
+        int startCol = cell % BOARD_SIZE;
+        BFSState queue[MAX_QUEUE];
+        int front = 0, rear = 0;
 
-    printf("Current board:\n");
-    for (int i = 0; i < BOARD_SIZE; i++) {
-        for (int j = 0; j < BOARD_SIZE; j++) {
-            if (board[i][j].letter == 0) printf(" . ");
-            else printf(" %c ", board[i][j].letter);
-        }
-        printf("\n");
-    }
+        queue[rear].row = startRow;
+        queue[rear].col = startCol;
+        queue[rear].word[0] = position[startRow][startCol].letter;
+        queue[rear].word[1] = '\0';
+        queue[rear].len = 1;
+        queue[rear].forwardNode = dictionaryNext(dictionaryRoot(0), position[startRow][startCol].letter);
+        queue[rear].reverseNode = dictionaryNext(dictionaryRoot(1), position[startRow][startCol].letter);
+        queue[rear].visitedMask = cellBit(startRow, startCol);
+        if (queue[rear].forwardNode != 0 || queue[rear].reverseNode != 0) rear++;
 
-    printf("\n--- Found candidates ---\n");
+        while (front < rear) {
+            BFSState current = queue[front];
+            front++;
 
-    for (int startRow = 0; startRow < BOARD_SIZE; startRow++) {
-        for (int startCol = 0; startCol < BOARD_SIZE; startCol++) {
-            if (board[startRow][startCol].letter == 0) continue;
-
-            BFSState queue[MAX_QUEUE];
-            int front = 0, rear = 0;
-
-            queue[rear].row = startRow;
-            queue[rear].col = startCol;
-            queue[rear].word[0] = board[startRow][startCol].letter;
-            queue[rear].word[1] = '\0';
-            queue[rear].len = 1;
-            memset(queue[rear].visited, 0, sizeof(queue[rear].visited));
-            queue[rear].visited[startRow][startCol] = 1;
-            rear++;
-
-            while (front < rear) {
-                BFSState current = queue[front];
-                front++;
-
-                if (current.len >= 3 && current.len <= 8) {
-                    if (current.visited[row][col]) {
-                        char wordCopy[30];
-                        strcpy(wordCopy, current.word);
-
-                        if (isWordInDictionary(wordCopy) && !isWordUsed(wordCopy)) {
-                            printf("  Candidate: '%s' (len=%d)\n", wordCopy, current.len);
+            if (current.len >= DICTIONARY_MIN_WORD_LENGTH && current.len <= DICTIONARY_MAX_WORD_LENGTH) {
+                if ((current.visitedMask & targetMask) != 0) {
+                    if (dictionaryIsWord(current.forwardNode) &&
+                        isSearchWordAvailable(current.word, additionalUsedWord)) {
+                        if (current.len > bestPoints) {
+                            bestPoints = current.len;
+                            strcpy(foundWord, current.word);
+                        }
+                    }
+                    else if (dictionaryIsWord(current.reverseNode)) {
+                        char reversed[30];
+                        for (int j = 0; j < current.len; j++)
+                            reversed[j] = current.word[current.len - 1 - j];
+                        reversed[current.len] = '\0';
+                        if (isSearchWordAvailable(reversed, additionalUsedWord)) {
                             if (current.len > bestPoints) {
                                 bestPoints = current.len;
-                                strcpy(bestWord, wordCopy);
-                            }
-                        }
-                        else {
-                            char reversed[30];
-                            strcpy(reversed, wordCopy);
-                            reverseString(reversed);
-                            if (isWordInDictionary(reversed) && !isWordUsed(reversed)) {
-                                printf("  Candidate (reversed): '%s' -> '%s' (len=%d)\n", wordCopy, reversed, current.len);
-                                if (current.len > bestPoints) {
-                                    bestPoints = current.len;
-                                    strcpy(bestWord, reversed);
-                                }
+                                strcpy(foundWord, reversed);
                             }
                         }
                     }
                 }
+            }
 
-                if (current.len >= 8) continue;
+            if (current.len >= DICTIONARY_MAX_WORD_LENGTH) continue;
 
-                int dr[] = { -1, 1, 0, 0 };
-                int dc[] = { 0, 0, -1, 1 };
+            int dr[] = { -1, 1, 0, 0 };
+            int dc[] = { 0, 0, -1, 1 };
 
-                for (int i = 0; i < 4; i++) {
-                    int newRow = current.row + dr[i];
-                    int newCol = current.col + dc[i];
+            for (int i = 0; i < 4; i++) {
+                int newRow = current.row + dr[i];
+                int newCol = current.col + dc[i];
 
-                    if (newRow >= 0 && newRow < BOARD_SIZE && newCol >= 0 && newCol < BOARD_SIZE) {
-                        if (board[newRow][newCol].letter != 0 && !current.visited[newRow][newCol]) {
-                            if (rear < MAX_QUEUE) {
-                                queue[rear].row = newRow;
-                                queue[rear].col = newCol;
-                                strcpy(queue[rear].word, current.word);
-                                queue[rear].word[current.len] = board[newRow][newCol].letter;
-                                queue[rear].word[current.len + 1] = '\0';
-                                queue[rear].len = current.len + 1;
-                                memcpy(queue[rear].visited, current.visited, sizeof(current.visited));
-                                queue[rear].visited[newRow][newCol] = 1;
-                                rear++;
-                            }
+                if (newRow >= 0 && newRow < BOARD_SIZE && newCol >= 0 && newCol < BOARD_SIZE) {
+                    const uint32_t nextBit = cellBit(newRow, newCol);
+                    if (position[newRow][newCol].letter != 0 && (current.visitedMask & nextBit) == 0) {
+                        unsigned char nextLetter = position[newRow][newCol].letter;
+                        DictionaryNodeId forwardNode = dictionaryNext(current.forwardNode, nextLetter);
+                        DictionaryNodeId reverseNode = dictionaryNext(current.reverseNode, nextLetter);
+                        if (forwardNode == 0 && reverseNode == 0) continue;
+
+                        if (rear < MAX_QUEUE) {
+                            queue[rear].row = newRow;
+                            queue[rear].col = newCol;
+                            memcpy(queue[rear].word, current.word, (size_t)current.len);
+                            queue[rear].word[current.len] = position[newRow][newCol].letter;
+                            queue[rear].word[current.len + 1] = '\0';
+                            queue[rear].len = current.len + 1;
+                            queue[rear].forwardNode = forwardNode;
+                            queue[rear].reverseNode = reverseNode;
+                            queue[rear].visitedMask = current.visitedMask | nextBit;
+                            rear++;
                         }
                     }
                 }
@@ -237,7 +253,18 @@ int checkAndAddWordDirect(int row, int col, int player) {
         }
     }
 
-    printf("--- End of candidates ---\n");
+    if (bestWord != NULL) strcpy(bestWord, foundWord);
+    return bestPoints;
+}
+
+int findBestWordContainingCell(int row, int col, char* bestWord) {
+    return findBestWordOnBoard(board, row, col, NULL, bestWord);
+}
+
+int checkAndAddWordDirect(int row, int col, int player) {
+    int totalPoints = 0;
+    char bestWord[30] = "";
+    int bestPoints = findBestWordContainingCell(row, col, bestWord);
 
     if (bestPoints > 0) {
         addPoints(bestPoints, player);
