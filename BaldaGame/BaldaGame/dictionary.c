@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* A scalar build of the same packed index is retained for comparison. */
 #ifndef BALDA_DICTIONARY_SSE2
 #if defined(_MSC_VER) && (defined(_M_X64) || \
     (defined(_M_IX86_FP) && _M_IX86_FP >= 2))
@@ -20,13 +19,12 @@
 #include <intrin.h>
 #endif
 
-/* Sparse children preserve every byte accepted by the original loader. */
 typedef struct {
     DictionaryNodeId firstChild;
     DictionaryNodeId nextSibling;
     unsigned char letter;
     unsigned char isWord;
-} TrieNode;
+} TrieNode; 
 
 typedef struct {
     TrieNode* nodes;
@@ -57,12 +55,11 @@ static int reserveNodes(Dictionary* target, size_t required) {
     TrieNode* nodes = (TrieNode*)realloc(target->nodes, capacity * sizeof(TrieNode));
     if (nodes == NULL) return 0;
     target->nodes = nodes;
-    target->capacity = capacity;
+    target->capacity = capacity;    
     return 1;
 }
 
-static DictionaryNodeId findChild(const Dictionary* source,
-    DictionaryNodeId node, unsigned char letter) {
+static DictionaryNodeId findChild(const Dictionary* source, DictionaryNodeId node, unsigned char letter) {
     DictionaryNodeId child = source->nodes[node].firstChild;
     while (child != 0) {
         if (source->nodes[child].letter == letter) return child;
@@ -71,14 +68,11 @@ static DictionaryNodeId findChild(const Dictionary* source,
     return 0;
 }
 
-/* Builder links are retained so successful additive loads preserve node IDs. */
 static int buildChildIndex(Dictionary* target) {
-    if (target->count < 3 ||
-        target->count > SIZE_MAX / sizeof(*target->childOffsets) - 1) return 0;
+    if (target->count < 3 || target->count > SIZE_MAX / sizeof(*target->childOffsets) - 1) return 0;
     size_t edges = target->count - 3;
     if (edges > SIZE_MAX / sizeof(*target->childIds)) return 0;
-    target->childOffsets = (DictionaryNodeId*)malloc(
-        (target->count + 1) * sizeof(*target->childOffsets));
+    target->childOffsets = (DictionaryNodeId*)malloc((target->count + 1) * sizeof(*target->childOffsets));
     if (target->childOffsets == NULL) return 0;
     if (edges != 0) {
         target->childLetters = (unsigned char*)malloc(edges);
@@ -108,19 +102,15 @@ static void releaseDictionary(Dictionary* target) {
     free(target->nodes);
 }
 
-static DictionaryNodeId findPublishedChild(const Dictionary* source,
-    DictionaryNodeId node, unsigned char letter) {
+static DictionaryNodeId findPublishedChild(const Dictionary* source, DictionaryNodeId node, unsigned char letter) {
     DictionaryNodeId at = source->childOffsets[node];
     DictionaryNodeId end = source->childOffsets[node + 1];
 #if BALDA_DICTIONARY_SSE2
-    /* Load only complete blocks belonging to this node. No padding is read. */
     if (end - at >= 16) {
         __m128i needle = _mm_set1_epi8((char)letter);
         do {
-            __m128i letters = _mm_loadu_si128(
-                (const __m128i*)(source->childLetters + at));
-            unsigned int matches = (unsigned int)_mm_movemask_epi8(
-                _mm_cmpeq_epi8(letters, needle));
+            __m128i letters = _mm_loadu_si128((const __m128i*)(source->childLetters + at));
+            unsigned int matches = (unsigned int)_mm_movemask_epi8(_mm_cmpeq_epi8(letters, needle));
             if (matches != 0) {
                 unsigned long lane;
                 _BitScanForward(&lane, matches);
@@ -130,7 +120,6 @@ static DictionaryNodeId findPublishedChild(const Dictionary* source,
         } while (end - at >= 16);
     }
 #endif
-    /* Leaves, small child lists and an incomplete final block use scalar code. */
     for (; at < end; at++) {
         if (source->childLetters[at] == letter) return source->childIds[at];
     }
@@ -165,7 +154,6 @@ void loadDictionary(const char* filename) {
         return;
     }
 
-    /* Build a new snapshot so a failed reload leaves the old dictionary usable. */
     Dictionary loaded = { 0 };
     size_t initialCount = dictionary.count ? dictionary.count : 3;
     if (!reserveNodes(&loaded, initialCount)) {
@@ -178,7 +166,6 @@ void loadDictionary(const char* filename) {
         memcpy(loaded.nodes, dictionary.nodes, dictionary.count * sizeof(TrieNode));
     }
     else {
-        /* Node 0 is the missing-prefix sentinel; nodes 1 and 2 are roots. */
         memset(loaded.nodes, 0, initialCount * sizeof(TrieNode));
     }
 

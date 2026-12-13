@@ -44,7 +44,6 @@ typedef struct {
     uint32_t visitedMask;
 } BFSState;
 
-/* Call only for validated coordinates. Each path owns its mask value. */
 static uint32_t cellBit(int row, int col) {
     return UINT32_C(1) << (row * BOARD_SIZE + col);
 }
@@ -156,7 +155,7 @@ void reverseString(char* str) {
         str[len - 1 - i] = temp;
     }
 }
-/* The simulated word is excluded without changing the actual history. */
+
 static int isSearchWordAvailable(const char* word, const char* additionalUsedWord) {
     return !isWordUsed(word) &&
         (additionalUsedWord == NULL || strcmp(word, additionalUsedWord) != 0);

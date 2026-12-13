@@ -108,7 +108,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;BALDA_DICTIONARY_SSE2=1</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>$(ProjectDir)..\..\glfw\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
@@ -126,7 +126,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;BALDA_DICTIONARY_SSE2=1</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>$(ProjectDir)..\..\glfw\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
@@ -168,8 +168,6 @@
   </ImportGroup>
   <Target Name="CopyGameDictionary" AfterTargets="Build">
     <MakeDir Directories="$(OutDir)data" />
-    <Copy SourceFiles="$(ProjectDir)..\..\data\dictionary.txt"
-          DestinationFolder="$(OutDir)data"
-          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\..\data\dictionary.txt" DestinationFolder="$(OutDir)data" SkipUnchangedFiles="true" />
   </Target>
 </Project>

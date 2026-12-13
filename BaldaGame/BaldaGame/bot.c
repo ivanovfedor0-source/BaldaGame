@@ -22,8 +22,9 @@ static const unsigned char frequentLetters[] = {
 
 #define RUSSIAN_LETTERS_COUNT 33
 #define FREQUENT_LETTERS_COUNT 10
-static int hasAdjacentLetterOnBoard(const struct Cell position[BOARD_SIZE][BOARD_SIZE],
-    int row, int col) {
+
+
+static int hasAdjacentLetterOnBoard(const struct Cell position[BOARD_SIZE][BOARD_SIZE], int row, int col) {
     int dr[] = { -1, 1, 0, 0 };
     int dc[] = { 0, 0, -1, 1 };
     for (int i = 0; i < 4; i++) {
@@ -81,7 +82,6 @@ void placeRandomLetter() {
     }
 }
 
-/* Only the private position is changed, including while the search is running. */
 static int evaluateMoveOnBoard(struct Cell position[BOARD_SIZE][BOARD_SIZE],
     int row, int col, unsigned char letter, int player,
     const char* additionalUsedWord, char* bestWord) {
@@ -195,8 +195,7 @@ int evaluateMoveHard(int row, int col, unsigned char letter, int player) {
     return evaluateMove(row, col, letter, player, NULL);
 }
 
-/* A result reaching stopAt cannot improve the already selected bot move.
-   If the result is smaller, all legal replies have been checked. */
+
 static int findBestPlayerReply(struct Cell position[BOARD_SIZE][BOARD_SIZE],
     const char* simulatedBotWord, int stopAt) {
     int bestPoints = 0;
@@ -213,7 +212,6 @@ static int findBestPlayerReply(struct Cell position[BOARD_SIZE][BOARD_SIZE],
                 return bestPoints;
         }
     }
-    /* A full board has no replies and therefore returns zero. */
     return bestPoints;
 }
 
@@ -225,7 +223,6 @@ int findBestHardMove(BotMove* bestMove) {
 
     struct Cell position[BOARD_SIZE][BOARD_SIZE];
     memcpy(position, board, sizeof(position));
-    /* Every legal cell/letter combination fits; no top-N truncation. */
     BotMove candidates[BOARD_SIZE * BOARD_SIZE * RUSSIAN_LETTERS_COUNT];
     int count = 0;
     int bestPoints = -1;
@@ -275,7 +272,6 @@ void botMakeMoveHard() {
     if (findBestHardMove(&bestMove)) {
         printf("Bot (Hard) places '%c' at (%d,%d) for %d points\n",
             bestMove.letter, bestMove.row + 1, bestMove.col + 1, bestMove.points);
-        /* Only the final move reaches the real board, scores and word lists. */
         placeRussianLetter(bestMove.row, bestMove.col, bestMove.letter);
         checkAndAddWordDirect(bestMove.row, bestMove.col, 2);
     }
